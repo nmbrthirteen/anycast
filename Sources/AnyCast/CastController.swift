@@ -44,6 +44,7 @@ final class CastController: ObservableObject {
     var lastDisplayChange: Date?
     var captureRestarts: [Date] = []
     var latencyTarget = 1.5
+    var builtInScreenWasOn = true
     var lastTVPosition = 0.0
     var tvPositionRepeats = 0
     var restoreTask: Task<Void, Never>?

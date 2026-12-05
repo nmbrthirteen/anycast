@@ -67,8 +67,9 @@ final class TVScreen {
     private var homeFrames: [CGWindowID: (pid: pid_t, frame: CGRect)] = [:]
     private var turnedOnAt = Date.distantPast
 
-    func strayWindows() -> [(pid: pid_t, frame: CGRect, home: CGRect)] {
-        guard let bounds, Date().timeIntervalSince(turnedOnAt) < 20 else { return [] }
+    // `anyTime` is for the lid opening: with the lid closed every window had to move onto the TV screen.
+    func strayWindows(anyTime: Bool = false) -> [(pid: pid_t, frame: CGRect, home: CGRect)] {
+        guard let bounds, anyTime || Date().timeIntervalSince(turnedOnAt) < 20 else { return [] }
         let tv = { (frame: CGRect) in bounds.contains(CGPoint(x: frame.midX, y: frame.midY)) }
         return Self.visibleWindows().compactMap { id, now in
             guard tv(now.frame), let home = homeFrames[id], !tv(home.frame) else { return nil }
@@ -130,6 +131,7 @@ enum WindowMover {
 
     static func move(_ window: AXUIElement, of pid: pid_t, to bounds: CGRect) async -> Bool {
         NSRunningApplication(processIdentifier: pid)?.activate()
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         if AX.bool(window, "AXFullScreen") {
             AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, kCFBooleanFalse)
             guard await waitUntil({ !AX.bool(window, "AXFullScreen") }) else {

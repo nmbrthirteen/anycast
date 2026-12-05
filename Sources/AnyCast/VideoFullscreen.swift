@@ -8,13 +8,20 @@ enum VideoFullscreen {
 
     // Clicks and keys go to whatever app is in front, so the video's app is brought forward before each one.
     // F toggles full screen on most players, so it's only pressed once the video has had time to grow and clearly hasn't.
+    // Right after a window move, the full screen animation changes the whole screen and looks like a full screen video,
+    // so the screen settles first and "already full screen" needs two separate looks.
     static func restore(on displayID: CGDirectDisplayID, in pid: pid_t) async {
         let screen = CGDisplayBounds(displayID)
+        try? await Task.sleep(for: .milliseconds(1500))
         var found = await movingRegion(on: displayID, in: screen)
         if found == nil { found = await regionAfterInput(on: displayID, in: screen) }
-        guard let video = found else { return Log.write("video full screen: no playing video found") }
+        guard var video = found else { return Log.write("video full screen: no playing video found") }
         Log.write("video full screen: video at \(video) on \(screen)")
-        if fillsScreen(video, screen) { return Log.write("video full screen: already full screen") }
+        if fillsScreen(video, screen) {
+            guard let again = await regionAfterInput(on: displayID, in: screen) else { return }
+            if fillsScreen(again, screen) { return Log.write("video full screen: already full screen") }
+            video = again
+        }
 
         guard await bringForward(pid) else { return Log.write("video full screen: skipped, the app didn't come forward") }
         doubleClick(at: CGPoint(x: video.midX, y: video.midY))
@@ -29,7 +36,9 @@ enum VideoFullscreen {
     private static func bringForward(_ pid: pid_t) async -> Bool {
         guard !Task.isCancelled else { return false }
         if isFrontmost(pid) { return true }
+        // macOS can refuse a plain activate from another app; the accessibility frontmost flag is always honored.
         NSRunningApplication(processIdentifier: pid)?.activate()
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         for _ in 0..<10 where !isFrontmost(pid) { try? await Task.sleep(for: .milliseconds(100)) }
         return isFrontmost(pid)
     }

@@ -150,22 +150,32 @@ extension CastController {
     // Waits for macOS to finish rearranging screens, then puts the video back on the TV screen if it was knocked off.
     private func scheduleRestore() {
         guard tvScreenOn else { return }
+        if !Self.hasBuiltInScreen { builtInScreenWasOn = false }
         let previous = restoreTask
         previous?.cancel()
         restoreTask = Task {
             await previous?.value
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, tvScreenOn else { return }
-            sendStraysHome()
+            let laptopBack = Self.hasBuiltInScreen && !builtInScreenWasOn
+            builtInScreenWasOn = Self.hasBuiltInScreen
+            sendStraysHome(anyTime: laptopBack)
             guard working == nil, let sentWindow, tvScreen.isOnline, let id = tvScreen.displayID,
                   await WindowMover.restore(sentWindow, on: CGDisplayBounds(id)) else { return }
             if Self.isBrowser(sentWindow.pid) { await VideoFullscreen.restore(on: id, in: sentWindow.pid) }
         }
     }
 
-    private func sendStraysHome() {
+    private func sendStraysHome(anyTime: Bool = false) {
         guard WindowMover.isAllowed else { return }
-        WindowMover.sendHome(tvScreen.strayWindows(), except: sentWindow)
+        WindowMover.sendHome(tvScreen.strayWindows(anyTime: anyTime), except: sentWindow)
+    }
+
+    private static var hasBuiltInScreen: Bool {
+        var count: UInt32 = 0
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        CGGetActiveDisplayList(16, &ids, &count)
+        return ids.prefix(Int(count)).contains { CGDisplayIsBuiltin($0) != 0 }
     }
 
     private static func isBrowser(_ pid: pid_t) -> Bool {
