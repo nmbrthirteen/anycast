@@ -2,7 +2,7 @@
 
 # AnyCast
 
-Free, open-source casting from your Mac to almost any smart TV. Send a browser tab, a video link, a file, or a single app window to the TV, with sound, the way AirPlay works for Apple TV.
+Free, open-source casting from your Mac or Windows PC to almost any smart TV. Send a browser tab, a video link, a file, or a single app window to the TV, with sound, the way AirPlay works for Apple TV.
 
 AnyCast talks to TVs over DLNA, the casting standard most Samsung, LG, Sony, Hisense, TCL, and Philips TVs already support. You don't need a dongle, an account, or an app on the TV.
 
@@ -25,6 +25,15 @@ On first launch AnyCast downloads the video tools it uses (ffmpeg and yt-dlp, ab
 
 Requires macOS 26 or later on an Apple silicon Mac.
 
+### Windows
+
+1. Download `AnyCast-Setup.exe` from [Releases](../../releases) and run it. It installs for your user only, so it needs no admin password.
+2. Windows SmartScreen may warn about an unrecognized app, since releases aren't code-signed. Click More info, then Run anyway.
+3. When Windows Firewall asks, allow AnyCast on private networks so your TV can reach it.
+4. The first time you use the TV screen, AnyCast installs Parsec's signed virtual display driver, which asks for admin permission once.
+
+Requires Windows 10 version 2004 or later, 64-bit. Windows 11 hides the yellow capture border while mirroring.
+
 ## Build from source
 
 Needs Xcode 26.
@@ -33,6 +42,14 @@ Needs Xcode 26.
 scripts/make-signing-cert.sh   # once: a local signing identity so macOS remembers permissions
 ./build.sh install             # builds, installs to /Applications, makes build/AnyCast.dmg
 ```
+
+On Windows, needs the .NET 10 SDK:
+
+```sh
+dotnet publish windows/AnyCast/AnyCast.csproj -c Release -o windows/out
+```
+
+GitHub Actions builds `AnyCast-Setup.exe` and the signed update zip for every release.
 
 ## Compatibility
 
@@ -48,7 +65,15 @@ It doesn't support Chromecast, Apple TV, or Roku, since those use other protocol
 - The TV screen is a virtual display created through private SkyLight APIs, so a future macOS update could break it.
 - "Keep casting with the lid closed" asks for your password once and adds the sudoers rule `/etc/sudoers.d/anycast-pmset`. The rule lets your user run only `pmset -a disablesleep 1` and `pmset -a disablesleep 0` without a password. Turning the setting off deletes the rule, which asks for your password again.
 
-Logs are in `~/Library/Logs/AnyCast.log`.
+On Windows:
+
+- Mirroring uses Windows.Graphics.Capture, scales and converts to NV12 on the GPU, and encodes with the first hardware encoder that works (NVIDIA, Intel, AMD, then Media Foundation), tuned for low delay. Sound comes from WASAPI loopback.
+- Browser tabs come from UI Automation. Pausing and the resume position come from Windows' media controls.
+- The TV screen is a Parsec virtual display. It disappears on its own if AnyCast quits unexpectedly.
+- "Keep casting with the lid closed" sets the power plan's lid action to Do nothing while casting, and puts it back afterwards.
+- For games, use Low-delay cast in the tray menu. It opens Windows' Cast panel (Miracast, about 100 ms) on TVs that support screen mirroring.
+
+Logs are in `~/Library/Logs/AnyCast.log` on Mac and `%LOCALAPPDATA%\AnyCast\Logs\AnyCast.log` on Windows.
 
 ## License
 

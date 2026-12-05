@@ -1,0 +1,59 @@
+name: Windows
+
+on:
+  push:
+    paths: ["windows/**", "Extension/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build
+        shell: pwsh
+        run: dotnet publish windows/AnyCast/AnyCast.csproj -c Release -o windows/out
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $env:ANYCAST_VERSION = (Get-Content VERSION).Trim()
+          Compress-Archive -Path windows/out/AnyCast.exe -DestinationPath windows/out/AnyCast-Windows.zip -Force
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" windows/installer.iss
+
+      # The private key lives only in this secret and on the maintainer's machine. The app checks updates against its public half.
+      - name: Sign update
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          UPDATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY }}
+        run: |
+          printf '%s\n' "$UPDATE_KEY" > key.pem
+          openssl dgst -sha256 -sign key.pem -out windows/out/AnyCast-Windows.zip.sig windows/out/AnyCast-Windows.zip
+          rm key.pem
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AnyCast-Windows
+          path: |
+            windows/out/AnyCast-Windows.zip
+            windows/out/AnyCast-Setup.exe
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" \
+            windows/out/AnyCast-Windows.zip windows/out/AnyCast-Windows.zip.sig windows/out/AnyCast-Setup.exe --clobber
